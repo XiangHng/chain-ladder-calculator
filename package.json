@@ -1,0 +1,8 @@
+{
+  "name": "chain-ladder-calculator",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": { "test": "node test.js" },
+  "devDependencies": { "exceljs": "4.4.0" }
+}
