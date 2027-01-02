@@ -35,9 +35,11 @@ tbody tr:hover{background:var(--tint)}
 .p{color:var(--a);font-style:italic}.big{font:600 44px/1.2 var(--serif);color:var(--a);margin:2px 0 6px}
 .pick{cursor:pointer}.pick:hover{background:var(--l)}.odd{color:var(--b);font-weight:700}.out{text-decoration:line-through;opacity:.45}.unused{opacity:.35}.sel{font-weight:700;background:var(--tint)}
 .row{display:flex;gap:10px;align-items:center;font-size:13px}.bar{display:flex;height:12px;flex:1;min-width:0}svg{width:100%}
+.tag{font:12px/1 var(--mono);color:var(--b);border:1px solid var(--b);padding:2px 6px;vertical-align:middle}
+.sf{width:5.2em;margin:0;padding:0 2px;text-align:right;font:inherit;background:transparent}.sf.manual{color:var(--b);border-color:var(--b)}
 footer{margin-top:36px;border-top:1px solid var(--l);padding-top:12px}
 [hidden]{display:none!important}
-@media print{:root{--bg:#fff;--paper:#fff;--ink:#000;--soft:#444;--a:#1f3f66;--l:#bbb;--tint:#f3f3f3}.noprint,#bg,#lang,#drop{display:none!important}main{margin:0;border:0;padding:0;max-width:none}.s{overflow:visible}table{font-size:9px}td,th{padding:1px 4px}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+@media print{:root{--bg:#fff;--paper:#fff;--ink:#000;--soft:#444;--a:#1f3f66;--l:#bbb;--tint:#f3f3f3}.noprint,#bg,#lang,#drop{display:none!important}main{margin:0;border:0;padding:0;max-width:none}.s{overflow:visible;break-inside:avoid}h2,.note{break-after:avoid}.sf{border:0;background:none}svg{break-inside:avoid}table{font-size:9px}td,th{padding:1px 4px}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 </style>
 </head>
 <body>
@@ -161,16 +163,16 @@ ibnr = ult - latest</pre></div>
 <p><button id="demo" data-zh="载入示例">Small example</button><button id="big" data-zh="Taylor–Ashe 经典算例">Taylor–Ashe example</button><button id="tpl" data-zh="下载模板">Download template</button></p>
 <h2 data-zh="设置">Settings</h2>
 <p><label><span data-zh="数据类型">Data type</span> <select id="mode"><option value="cum" data-zh="累计（到当年末一共赔了多少）">Cumulative (total paid to date)</option><option value="inc" data-zh="增量（当年新赔了多少）">Incremental (paid in that year)</option></select></label> <span id="detected" class="note" data-zh="已自动识别，请确认" hidden>detected automatically, please check</span><br>
-<label><span data-zh="平均方法">Average</span> <select id="avg"><option value="volume" data-zh="金额加权（常用）">Volume-weighted (usual)</option><option value="simple" data-zh="简单平均">Simple average</option></select></label>
+<label><span data-zh="平均方法">Average</span> <select id="avg"><option value="volume" data-zh="金额加权（常用）">Volume-weighted (usual)</option><option value="simple" data-zh="简单平均">Simple average</option><option value="median" data-zh="中位数">Median</option></select></label>
 <label><span data-zh="使用年份">Use</span> <select id="recent"><option value="0" data-zh="全部年份">All years</option><option value="5" data-zh="最近5年">Last 5 years</option><option value="3" data-zh="最近3年">Last 3 years</option></select></label>
 <label><span data-zh="尾部因子">Tail factor</span> <input id="tail" type="number" step="0.01" value="1" style="width:6em"></label>
 <label><span data-zh="折现率 %">Discount rate %</span> <input id="rate" type="number" step="0.5" value="0" style="width:6em"></label>
-<button id="reset" data-zh="恢复剔除的因子" hidden>Restore excluded factors</button></p>
-<details><summary data-zh="有保费数据？计算 Bornhuetter-Ferguson 和 Cape Cod">Have premiums? Add Bornhuetter-Ferguson and Cape Cod</summary>
+<button id="reset" data-zh="恢复默认因子" hidden>Restore factors</button></p>
+<details><summary data-zh="其他方法：Bornhuetter-Ferguson / Cape Cod（需要保费）">Other methods: Bornhuetter-Ferguson / Cape Cod (needs premiums)</summary>
 <p data-zh="每个事故年一个已赚保费，从最早一年开始，一行一个（可直接从 Excel 粘贴一列）。">One earned premium per accident year, oldest first, one per line (you can paste a column from Excel).</p>
 <textarea id="premiums" rows="4" spellcheck="false"></textarea>
 <label><span data-zh="预期赔付率 %（用于 BF，可不填）">Expected loss ratio % (for BF, optional)</span> <input id="elr" type="number" step="1" style="width:6em"></label></details>
-<p><button id="xl" disabled data-zh="导出 Excel">Export to Excel</button><button id="print" disabled data-zh="打印 / 存为 PDF">Print / save as PDF</button></p>
+<p><button id="xl" disabled data-zh="导出 Excel">Export to Excel</button><button id="copy" disabled data-zh="复制结果">Copy result</button><button id="print" disabled data-zh="打印 / 存为 PDF">Print / save as PDF</button></p>
 </div>
 <div id="out" aria-live="polite"></div>
 </main>
@@ -229,7 +231,9 @@ const sum=a=>a.reduce((x,y)=>x+y,0);
 // Input: either a triangle (one row per accident year) or three columns (year, development year, paid).
 const NAMES=[['accident_year','事故年'],['development_year','发展年'],['paid','赔款金额']];
 const isYear=x=>/^\d{4}$/.test(x)&&+x>=1900&&+x<=2200;
-const num=x=>{const s=x.replace(/[,$￥¥\s]/g,'').replace(/^\((.*)\)$/,'-$1');return s!==''&&isFinite(+s)?+s:NaN};
+const num=x=>{let s=x.replace(/[$￥¥\s]/g,'').replace(/^\((.*)\)$/,'-$1');
+  if(s.includes(',')){if(!/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s))return NaN;s=s.replace(/,/g,'')}
+  return /^-?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i.test(s)?+s:NaN};
 function parse(text){const rows=[],errors=[];
   const L=text.replace(/^\uFEFF/,'').split(/\r?\n/).map((s,n)=>({s,line:n+1})).filter(x=>x.s.replace(/[,\t\s]/g,''));
   const fail=(en,zh)=>({rows:[],errors:[T(en,zh)]});
@@ -253,6 +257,8 @@ function parse(text){const rows=[],errors=[];
   const help=()=>fail('Could not read the table. Use a triangle (first column = accident year, then development 1, 2, 3…) or the columns accident_year, development_year, paid','无法识别表格。请使用三角形格式（第一列事故年，其后为发展年1、2、3…），或三列：事故年,发展年,赔款金额');
   if(header&&!h.slice(1).every(x=>devLabel.test(x)))return help();
   if(!header&&!tab)return fail('Comma-separated triangles need a header row, e.g. accident_year,1,2,3','逗号分隔的三角形需要表头行，例如 事故年,1,2,3');
+  if(header){const k=h.slice(1,width(h)).map(x=>{const m=x.match(/\d+/);return m?+m[0]:null});
+    if(k.every(v=>v!==null)&&![j=>j+1,j=>j,j=>12*(j+1)].some(g=>k.every((v,j)=>v===g(j))))return fail('Development columns must be consecutive (1, 2, 3… or 12, 24, 36…). A column seems to be missing or out of order','发展年列必须连续（1、2、3… 或 12、24、36…），可能缺列或顺序错了')}
   const body=L.slice(header?1:0);
   if(!header&&body.every(x=>{const c=split(x.s);return width(c)===3&&/^\d{1,2}$/.test(c[1])}))return help();
   for(const{s,line}of body){const c=split(s);
@@ -264,10 +270,12 @@ function parse(text){const rows=[],errors=[];
 // Cumulative amounts rarely fall; incremental amounts usually do.
 function guessMode(rows){const by={};for(const[a,d,v]of rows)(by[a]??=[])[d]=v;let down=0,all=0;
   for(const r of Object.values(by))for(let d=2;d<r.length;d++)if(r[d]!==undefined&&r[d-1]!==undefined){all++;if(r[d]<r[d-1])down++}
-  return all&&down>.3*all?'inc':'cum'}
+  return all&&down>.4*all?'inc':'cum'}
 
-function estimate(C,years,j,use,avg){const I=use.filter(i=>avg!=='simple'||C[i][j]>0);
-  if(avg==='simple')return I.length?sum(I.map(i=>C[i][j+1]/C[i][j]))/I.length:NaN;
+const median=a=>{const s=a.slice().sort((x,y)=>x-y),k=s.length;return k?(s[(k-1)>>1]+s[k>>1])/2:NaN};
+function estimate(C,years,j,use,avg){const I=use.filter(i=>avg==='volume'||C[i][j]>0),g=()=>I.map(i=>C[i][j+1]/C[i][j]);
+  if(avg==='simple')return I.length?sum(g())/I.length:NaN;
+  if(avg==='median')return median(g());
   const d=sum(I.map(i=>C[i][j]));return d>0?sum(I.map(i=>C[i][j+1]))/d:NaN}
 const project=(C,f,tail)=>C.map(r=>{const latest=r[r.length-1],cdf=f.slice(r.length-1).reduce((a,b)=>a*b,tail),ult=latest*cdf;return{latest,cdf,ult,res:ult-latest}});
 
@@ -284,7 +292,7 @@ function mack(C,f,res){const n=f.length+1,S=[],v=[];
 // options: tail, avg ('volume'|'simple'), recent (0 = all years), excluded (Set of "year:column"),
 // rate (annual discount rate), premiums (one per accident year), elr (expected loss ratio for BF)
 function analyze(rows,mode,options={}){
-  const{tail=1,avg='volume',recent=0,excluded=new Set(),rate=0,premiums=[],elr=null}=typeof options==='number'?{tail:options}:options;
+  const{tail=1,avg='volume',recent=0,excluded=new Set(),rate=0,premiums=[],elr=null,overrides=new Map()}=typeof options==='number'?{tail:options}:options;
   const errors=[],warns=[],notes=[];
   if(!rows.length)return{errors:[T('No data','没有数据')]};
   if(!(tail>0))return{errors:[T('The tail factor must be greater than 0','尾部因子必须大于0')]};
@@ -305,7 +313,8 @@ function analyze(rows,mode,options={}){
 
   const f=[],used=[];
   for(let j=0;j<n-1;j++){let I=C.map((r,i)=>i).filter(i=>C[i].length>j+1);if(recent)I=I.slice(-recent);
-    used.push(I.filter(i=>!excluded.has(`${years[i]}:${j}`)));f.push(estimate(C,years,j,used[j],avg));
+    used.push(I.filter(i=>!excluded.has(`${years[i]}:${j}`)));f.push(overrides.has(j)?overrides.get(j):estimate(C,years,j,used[j],avg));
+    if(!overrides.has(j)&&used[j].length===1&&C.filter(r=>r.length>j+1).length>1)warns.push(T(`Development ${j+1}→${j+2} now rests on a single observation because of your selection`,`发展年 ${j+1}→${j+2} 因你的筛选只剩1个观察值`));
     if(!isFinite(f[j]))errors.push(T(`Development ${j+1}→${j+2}: no factor can be calculated. Check the data or restore excluded factors`,`发展年${j+1}→${j+2}：无法计算因子。请检查数据或恢复已剔除的因子`))}
   if(errors.length)return{errors};
 
@@ -315,6 +324,12 @@ function analyze(rows,mode,options={}){
   for(let j=0;j<n-1;j++){const R=used[j].filter(i=>C[i][j]>0).map(i=>({i,g:C[i][j+1]/C[i][j]-1})),s=R.map(x=>x.g).sort((a,b)=>a-b),k=s.length,med=(s[(k-1)>>1]+s[k>>1])/2;
     if(k>=3)R.forEach(x=>{const d=Math.abs(x.g-med);if(d>.05&&d>.5*Math.abs(med)){odd.add(`${years[x.i]}:${j}`);warns.push(T(`Unusual factor: ${years[x.i]}, ${j+1}→${j+2} is ${(x.g+1).toFixed(3)} (column median ${(med+1).toFixed(3)})`,`异常因子：${years[x.i]}年 发展年${j+1}→${j+2} 为 ${(x.g+1).toFixed(3)}，同列中位数 ${(med+1).toFixed(3)}`))}});
     if(f[j]<1)warns.push(T(`Development factor ${j+1}→${j+2} is below 1 (${f[j].toFixed(3)})`,`发展因子 ${j+1}→${j+2} 小于1（${f[j].toFixed(3)}）`))}
+  const flagged=[];
+  C.forEach((c,i)=>{const d=c.length-1,med=median(C.filter((x,k)=>k!==i&&x.length>d).map(x=>x[d]));
+    if(!(med>0)||(c[d]<=3*med&&c[d]>=med/3))return;flagged.push(i);
+    const v=c[d].toLocaleString('en-US'),mv=Math.round(med).toLocaleString('en-US');
+    warns.push(T(`Check the latest value: ${years[i]}, development ${d+1} is ${v}, while the median of other years is ${mv}. It is kept as entered`,`请核对最新数据：${years[i]}年 发展年${d+1} 为 ${v}，其他年份中位数为 ${mv}。计算仍按原值`))});
+  if(overrides.size)notes.push(T('Some development factors were entered by hand','部分发展因子为手工选定'));
   if(tail===1&&f[n-2]>1.05)warns.push(T('Still growing by more than 5% in the last period. Reserves may be too low; consider a tail factor','最后一期仍增长超过5%，准备金可能低估（可设尾部因子）'));
   if(mode==='cum'&&neg>.3*cells)warns.push(T('Many values decrease. Is this incremental data?','大量数值下降：这份数据可能是增量，却选了累计'));
   if(mode==='inc'&&inc.every(r=>r.every((v,j)=>!j||v>=r[j-1])))warns.push(T('Amounts never decrease. Is this cumulative data?','每年金额只增不减：这份数据可能是累计，却选了增量'));
@@ -338,7 +353,7 @@ function analyze(rows,mode,options={}){
       prem={premiums,ccElr,cc,bf,elr,ccTotal:sum(cc),bfTotal:bf&&sum(bf)}}}
 
   let sens=0,lo=total,hi=total;
-  for(let j=0;j<n-1;j++)for(const i of used[j]){const g=f.slice();g[j]=estimate(C,years,j,used[j].filter(k=>k!==i),avg);if(!isFinite(g[j]))continue;const t=sum(project(C,g,tail).map(x=>x.res));lo=Math.min(lo,t);hi=Math.max(hi,t);sens=Math.max(sens,Math.abs(t-total)/Math.max(Math.abs(total),1e-9))}
+  for(let j=0;j<n-1;j++)if(!overrides.has(j))for(const i of used[j]){const g=f.slice();g[j]=estimate(C,years,j,used[j].filter(k=>k!==i),avg);if(!isFinite(g[j]))continue;const t=sum(project(C,g,tail).map(x=>x.res));lo=Math.min(lo,t);hi=Math.max(hi,t);sens=Math.max(sens,Math.abs(t-total)/Math.max(Math.abs(total),1e-9))}
   if(total<=0)warns.push(T('Total reserve is not positive. Chain ladder may not suit this data','准备金合计不为正，链梯法结果不宜直接使用'));
 
   // Rule-of-thumb rating; thresholds are documented in README.md
@@ -347,15 +362,36 @@ function analyze(rows,mode,options={}){
   if(warns.length){level=1;why.push(T(`warnings: ${warns.length}`,`有${warns.length}条警告`))}
   if(sens>=.1){level=1;why.push(T(`removing one factor moves the result by up to ${(sens*100).toFixed(0)}%`,`剔除单个因子，结果最多变动${(sens*100).toFixed(0)}%`))}
   if(ny<5||sens>.25||neg>.1*cells||total<=0)level=0;
-  const standard=tail===1&&avg==='volume'&&!recent&&!excluded.size,M=standard?mack(C,f,res):null,cv=M&&total>0?M.total/total:0;
+  const big=flagged.find(i=>total>0&&res[i].res>.5*total);
+  if(big!==undefined){level=0;why.push(T(`more than half of the reserve comes from ${years[big]}, whose latest value looks unusual`,`超过一半的准备金来自 ${years[big]} 年，而该年最新数据异常`))}
+  const standard=tail===1&&avg==='volume'&&!recent&&!excluded.size&&!overrides.size;
+  let M=standard?mack(C,f,res):null;
+  const zero=!!M&&!(M.total>1e-9*Math.max(Math.abs(total),1));if(zero)M=null;
+  const single=C.filter(r=>r.length>n-1).length===1,cv=M&&total>0?M.total/total:0;
   if(cv>.15){level=Math.min(level,1);why.push(T(`Mack standard error is ${(cv*100).toFixed(0)}% of the reserve`,`Mack 标准误占准备金 ${(cv*100).toFixed(0)}%`))}
   if(cv>.35)level=0;
-  const mackText=!M?T('Mack standard error: not available (needs the default method with all factors, tail factor 1 and positive cumulative amounts)','Mack 标准误：不提供（需使用默认方法和全部因子、尾部因子为1、累计赔款全为正）'):M.total<1e-9?T('Mack standard error is 0 because historical factors are identical. This does not mean there is no risk','历史因子完全一致，Mack 标准误为0。这不代表没有风险'):T(`Mack standard error: ${Math.round(M.total).toLocaleString('en-US')} (${(cv*100).toFixed(1)}% of the reserve)`,`Mack 标准误：${Math.round(M.total).toLocaleString('en-US')}（占准备金 ${(cv*100).toFixed(1)}%）`);
-  return{M,mackText,errors,warns,notes,years,C,full,f,used,odd,res,total,flows,pv,rate,prem,premNote,sens,lo,hi,level:[T('Low','低'),T('Medium','中'),T('High','较高')][level],why,mode,tail,avg,n,last}}
+  let mackText=zero?T('Mack standard error: not available. The historical factors show no variation, so the formula gives 0, which would understate the risk','Mack 标准误：不可用。历史因子没有波动，公式结果为0，会低估风险'):!M?T('Mack standard error: not available (needs the default method with all factors, tail factor 1 and positive cumulative amounts)','Mack 标准误：不提供（需使用默认方法和全部因子、尾部因子为1、累计赔款全为正）'):T(`Mack standard error: ${Math.round(M.total).toLocaleString('en-US')} (${(cv*100).toFixed(1)}% of the reserve)`,`Mack 标准误：${Math.round(M.total).toLocaleString('en-US')}（占准备金 ${(cv*100).toFixed(1)}%）`);
+  if((M||zero)&&single)mackText+=T('. The last development period has one observation, so its variance is extrapolated from the two preceding periods (Mack 1993)','。最后一个发展期只有1个观察值，其方差按 Mack (1993) 由前两期外推');
+  return{overrides,M,mackText,errors,warns,notes,years,C,full,f,used,odd,res,total,flows,pv,rate,prem,premNote,sens,lo,hi,level:[T('Low','低'),T('Medium','中'),T('High','较高')][level],why,mode,tail,avg,n,last}}
+
+// Reserve under alternative choices, compared with the plain chain ladder
+function compare(rows,mode,options,current){
+  const plain={...options,tail:1,avg:'volume',recent:0,excluded:new Set(),overrides:new Map()},base=analyze(rows,mode,plain);
+  if(base.errors.length)return[];
+  const out=[],add=(name,r)=>{if(r.errors.length)return;const ult=sum(r.res.map(x=>x.ult));out.push({name,ult,res:r.total,diff:r.total-base.total})};
+  add(T('Base: volume-weighted, all years, no tail','基准：金额加权、全部年份、无尾部'),base);
+  add(T('Simple average','简单平均'),analyze(rows,mode,{...plain,avg:'simple'}));
+  add(T('Median','中位数'),analyze(rows,mode,{...plain,avg:'median'}));
+  add(T('Last 3 years','最近3年'),analyze(rows,mode,{...plain,recent:3}));
+  if(current.tail!==1)add(T('Your settings without tail','当前设置（不含尾部）'),analyze(rows,mode,{...options,tail:1}));
+  add(T('Your settings','当前设置'),current);
+  const paid=sum(current.res.map(x=>x.latest)),other=(name,v)=>out.push({name,ult:paid+v,res:v,diff:v-base.total});
+  if(current.prem){if(current.prem.bf)other('Bornhuetter-Ferguson',current.prem.bfTotal);other('Cape Cod',current.prem.ccTotal)}
+  return out}
 
 const col=i=>i<26?String.fromCharCode(65+i):col((i/26|0)-1)+col(i%26);
 // Excel export with live formulas
-function workbook(X,r,rows){const w=new X.Workbook();w.calcProperties.fullCalcOnLoad=true;
+function workbook(X,r,rows,comparison=[]){const w=new X.Workbook();w.calcProperties.fullCalcOnLoad=true;
   const N={data:T('Data','原始数据'),tri:T('Triangle','累计三角'),fac:T('Factors','发展因子'),res:T('Reserves','准备金'),cash:T('Payments','未来赔付'),prem:T('Premium_methods','保费方法'),notes:T('Notes','检查与说明')};
   const sheet=(name,data)=>{const s=w.addWorksheet(name);data.forEach(d=>s.addRow(d));s.columns.forEach(c=>c.width=18);s.getRow(1).font={bold:true};s.views=[{state:'frozen',ySplit:1}];return s};
   const F=(formula,result)=>({formula,result}),n=r.n,m=r.years.length,tot=k=>sum(r.res.map(x=>x[k]));
@@ -363,9 +399,10 @@ function workbook(X,r,rows){const w=new X.Workbook();w.calcProperties.fullCalcOn
   sheet(N.data,[[AY,T('Development year','发展年'),T('Paid','赔款金额')],...rows]);
   const t=sheet(N.tri,[[AY,...r.f.concat(0).map((_,j)=>T('Dev ','发展')+(j+1))],...r.years.map((y,i)=>[y,...r.full[i].map((v,j)=>j<r.C[i].length?F(`SUMIFS(${N.data}!$C:$C,${N.data}!$A:$A,$A${i+2},${N.data}!$B:$B,"${r.mode==='inc'?'<=':''}${j+1}")`,v):F(`${col(j)}${i+2}*${N.fac}!${col(j)}$2`,v))])]);
   r.years.forEach((y,i)=>{for(let j=r.C[i].length;j<n;j++)t.getCell(i+2,j+2).font={italic:true,color:{argb:'FF1D5FBF'}}});
-  const factorFormula=j=>{const I=r.used[j].filter(i=>r.avg!=='simple'||r.C[i][j]>0);
+  const factorFormula=j=>{const I=r.used[j].filter(i=>r.avg==='volume'||r.C[i][j]>0),ratios=()=>I.map(i=>cell(i,j+1)+'/'+cell(i,j)).join(',');
+    if(r.avg==='median')return`MEDIAN(${ratios()})`;
     return r.avg==='simple'?`AVERAGE(${I.map(i=>cell(i,j+1)+'/'+cell(i,j)).join(',')})`:`SUM(${I.map(i=>cell(i,j+1)).join(',')})/SUM(${I.map(i=>cell(i,j)).join(',')})`};
-  sheet(N.fac,[[T('Period','期间'),...r.f.map((_,j)=>`${j+1}→${j+2}`)],[T('Factor','因子'),...r.f.map((v,j)=>F(factorFormula(j),v))],[T('Tail factor (editable)','尾部因子(可改)'),r.tail]]);
+  sheet(N.fac,[[T('Period','期间'),...r.f.map((_,j)=>`${j+1}→${j+2}`)],[T('Factor','因子'),...r.f.map((v,j)=>r.overrides.has(j)?v:F(factorFormula(j),v))],[T('Tail factor (editable)','尾部因子(可改)'),r.tail]]);
   const s=sheet(N.res,[[AY,T('Latest paid','最新累计'),T('Factor to ultimate','累计发展因子'),T('Ultimate','最终赔款'),T('Reserve','未决准备金')],...r.years.map((y,i)=>{const k=r.C[i].length,x=i+2;return[y,F(`${N.tri}!${col(k)}${x}`,r.res[i].latest),F(k<n?`PRODUCT(${N.fac}!${col(k)}2:${col(n-1)}2)*${N.fac}!$B$3`:`${N.fac}!$B$3`,r.res[i].cdf),F(`B${x}*C${x}`,r.res[i].ult),F(`D${x}-B${x}`,r.res[i].res)]}),[T('Total','合计'),F(`SUM(B2:B${m+1})`,tot('latest')),'',F(`SUM(D2:D${m+1})`,tot('ult')),F(`SUM(E2:E${m+1})`,r.total)]]);
   [2,4,5].forEach(c=>s.getColumn(c).numFmt='#,##0.00');
   const terms=year=>{const a=[];r.years.forEach((y,i)=>{for(let j=r.C[i].length;j<n;j++)if(y+j===year)a.push(`(${cell(i,j)}-${cell(i,j-1)})`);if(r.tail!==1&&Math.max(y+n,r.last+1)===year)a.push(`(${N.res}!D${i+2}-${cell(i,n-1)})`)});return a.join('+')||'0'};
@@ -376,24 +413,26 @@ function workbook(X,r,rows){const w=new X.Workbook();w.calcProperties.fullCalcOn
     q.getCell('G1').value=T('Expected loss ratio for BF (editable)','BF 预期赔付率(可改)');q.getCell('H1').value=p.elr??'';
     q.getCell('G2').value=T('Cape Cod loss ratio','Cape Cod 赔付率');q.getCell('H2').value=F(`SUM(${N.res}!B2:B${end})/SUMPRODUCT(B2:B${end}/C2:C${end})`,p.ccElr);
     q.getColumn(7).width=36;q.getCell('H1').numFmt=q.getCell('H2').numFmt='0.00%';[2,4,5].forEach(i=>q.getColumn(i).numFmt='#,##0.00')}
+  if(comparison.length){const q=sheet(T('Comparison','方法对比'),[[T('Scenario','情景'),T('Total ultimate','最终赔款合计'),T('Reserve','未决准备金'),T('Difference from base','与基准差额')],...comparison.map(x=>[x.name,x.ult,x.res,x.diff]),[],[T('Values at the time of export; they do not recalculate','导出时的数值，不会随表格重算')]]);
+    q.getColumn(1).width=46;[2,3,4].forEach(i=>q.getColumn(i).numFmt='#,##0.00')}
   sheet(N.notes,[[T('Snapshot taken at export. If you change the data, re-run the checks in the web tool','导出时的记录（改数据后请回网页重新检查）')],[T('Confidence: ','可靠程度：')+r.level],[r.mackText],...[...r.why,...r.warns,...r.notes].map(x=>[x]),[T('Chain ladder on paid claims. No claim expenses or inflation adjustment. New years cannot be added in this file','链梯法；假设赔款为已付；不含理赔费用和通胀调整；不能新增年份')]]).getColumn(1).width=100;
   return w}
-if(typeof module!=='undefined')module.exports={SAMPLE,TAYLOR,parse,guessMode,analyze,workbook,setLang};
+if(typeof module!=='undefined')module.exports={SAMPLE,TAYLOR,num,compare,parse,guessMode,analyze,workbook,setLang};
 </script>
 <script>
 const $=i=>document.getElementById(i),list=a=>'<ul>'+a.map(x=>`<li>${x}`).join('')+'</ul>';
-let data=null,source=null,R=null,detected=false,excluded=new Set();
+let data=null,source=null,R=null,detected=false,excluded=new Set(),overrides=new Map(),isExample=false;
 function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
-const amounts=s=>s.trim()?s.trim().split(/[\s;]+/).map(x=>+x.replace(/[,$￥¥]/g,'')):[];
-const options=()=>({tail:+$('tail').value,avg:$('avg').value,recent:+$('recent').value,excluded,rate:+$('rate').value/100,premiums:amounts($('premiums').value),elr:$('elr').value===''?null:+$('elr').value/100});
+const amounts=s=>s.trim()?s.trim().split(/[\s;]+/).map(num):[];
+const options=()=>({tail:+$('tail').value,avg:$('avg').value,recent:+$('recent').value,excluded,overrides,rate:+$('rate').value/100,premiums:amounts($('premiums').value),elr:$('elr').value===''?null:+$('elr').value/100});
 
-function render(){R=null;$('xl').disabled=$('print').disabled=true;$('reset').hidden=!excluded.size;$('detected').hidden=!detected;
+function render(){R=null;$('xl').disabled=$('print').disabled=$('copy').disabled=true;$('reset').hidden=!excluded.size&&!overrides.size;$('detected').hidden=!detected;
   const o=$('out');if(!data){o.innerHTML='';return}
   const problem=(title,errors)=>o.innerHTML=`<h2 class="bad">${title}</h2>`+list(errors.slice(0,30));
   if(data.errors.length)return problem(T('Please fix the data','数据有问题，未计算'),data.errors);
   const r=analyze(data.rows,$('mode').value,options());
   if(r.errors.length)return problem(T('Cannot calculate','无法计算'),r.errors);
-  R=r;$('xl').disabled=$('print').disabled=false;
+  R=r;$('xl').disabled=$('print').disabled=$('copy').disabled=false;
   const all=r.full.flat(),digits=Math.max(...all.map(Math.abs))>=1000?0:2,fmt=v=>v.toLocaleString('en-US',{maximumFractionDigits:digits});
   const tb=(h,b)=>`<div class="s"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${b.join('')}</table></div>`,td=a=>'<tr>'+a.map(x=>`<td>${x}</td>`).join('')+'</tr>';
   const AY=T('Accident year','事故年'),devs=r.full[0].map((_,j)=>T('Dev ','发展')+(j+1)),max=Math.max(...all,...r.res.map(x=>x.ult),1);
@@ -401,16 +440,17 @@ function render(){R=null;$('xl').disabled=$('print').disabled=true;$('reset').hi
     const key=`${y}:${j}`,out=excluded.has(key),cls=out?'out':r.used[j].includes(i)?(r.odd.has(key)?'odd':''):'unused';
     return`<td class="pick ${cls}" tabindex="0" data-k="${key}">${(c[j+1]/c[j]).toFixed(3)}</td>`}).join('')+'</tr>');
   const p=r.prem;
-  o.innerHTML=`<h2>${T('Result','结果')}</h2><div>${T('Total outstanding reserve (chain ladder)','未决准备金合计（链梯法）')}</div><div class="big" id="total">${fmt(r.total)}</div>
+  o.innerHTML=`<h2>${T('Result','结果')}${isExample?` <span class="tag">${T('Example data','示例数据')}</span>`:''}</h2><div>${T('Total outstanding reserve (chain ladder)','未决准备金合计（链梯法）')}</div><div class="big" id="total">${fmt(r.total)}</div>
 <p>${r.rate?`${T('Discounted','折现后')} <b id="pv">${fmt(r.pv)}</b> · `:''}${T('Ultimate','最终赔款')} <b>${fmt(sum(r.res.map(x=>x.ult)))}</b> · ${T('Paid to date','已赔')} <b>${fmt(sum(r.res.map(x=>x.latest)))}</b></p>
 ${p?`<p>${p.bf?`Bornhuetter-Ferguson <b id="bf">${fmt(p.bfTotal)}</b> · `:''}Cape Cod <b id="cc">${fmt(p.ccTotal)}</b> (${T('loss ratio','赔付率')} ${(p.ccElr*100).toFixed(1)}%)</p>`:''}${r.premNote?`<p class="bad">${r.premNote}</p>`:''}
 <p><b>${T('Confidence','可靠程度')}: ${r.level}</b>${r.why.length?' ('+r.why.join('; ')+')':''}</p>
 <p>${r.mackText}</p>
 <p>${T('Range when single historical factors are removed','逐个剔除历史因子后的结果范围')}: ${fmt(r.lo)} – ${fmt(r.hi)} ${T('(a sensitivity check, not a confidence interval)','（敏感性检查，不是置信区间）')}</p>
 <h2>${T('Checks','检查')}</h2>${list([...(r.warns.length?r.warns:[T('No warnings','未发现警告')]),...r.notes])}
-<h2>${T('Individual development factors','各年发展因子')}</h2><p class="note noprint">${T('Click a factor to exclude it or put it back. Orange = unusual, struck through = excluded, grey = outside the selected years.','点击因子可剔除或恢复。橙色为异常，划线为已剔除，灰色为不在所选年份内。')}</p>${tb([AY,...r.f.map((_,j)=>`${j+1}→${j+2}`)],[...ratios,'<tr class="sel"><th>'+T('Selected','采用')+'</th>'+r.f.map(x=>`<td>${x.toFixed(3)}</td>`).join('')+'</tr>'])}
+<h2>${T('Individual development factors','各年发展因子')}</h2><p class="note noprint">${T('Click a factor to exclude it or put it back. Type in the Selected row to use your own factor. Orange = unusual, struck through = excluded, grey = outside the selected years.','点击因子可剔除或恢复；在“采用”行可直接输入自定的因子。橙色为异常，划线为已剔除，灰色为不在所选年份内。')}</p>${tb([AY,...r.f.map((_,j)=>`${j+1}→${j+2}`)],[...ratios,'<tr class="sel"><th>'+T('Selected','采用')+'</th>'+r.f.map((x,j)=>`<td><input class="sf${overrides.has(j)?' manual':''}" data-j="${j}" inputmode="decimal" aria-label="${j+1}→${j+2}" value="${x.toFixed(3)}"></td>`).join('')+'</tr>'])}
 <h2>${T('Cumulative triangle (blue italics = projected, before tail)','累计赔付三角（蓝色斜体为预测，不含尾部）')}</h2>${tb([AY,...devs],r.full.map((a,i)=>'<tr><th>'+r.years[i]+'</th>'+a.map((v,j)=>`<td class="${j<r.C[i].length?'':'p'}">${fmt(v)}</td>`).join('')+'</tr>'))}
-<h2>${T('By accident year','各事故年')}</h2>${tb([AY,T('Latest paid','最新累计'),T('Factor to ultimate','累计发展因子'),T('Ultimate','最终赔款'),T('Reserve','未决准备金'),T('Mack std. error','Mack标准误'),...(p?['Cape Cod',...(p.bf?['BF']:[])]:[])],r.res.map((x,i)=>td([r.years[i],fmt(x.latest),x.cdf.toFixed(4),fmt(x.ult),fmt(x.res),r.M?fmt(Math.round(r.M.se[i])):'—',...(p?[fmt(p.cc[i]),...(p.bf?[fmt(p.bf[i])]:[])]:[])])))}
+<h2>${T('By accident year','各事故年')}</h2>${tb([AY,T('Latest paid','最新累计'),T('Factor to ultimate','累计发展因子'),...(r.tail!==1?[T('Ultimate before tail','不含尾部的最终赔款')]:[]),T('Ultimate','最终赔款'),T('Reserve','未决准备金'),T('Mack std. error','Mack标准误'),'CV',...(p?['Cape Cod',...(p.bf?['BF']:[])]:[])],r.res.map((x,i)=>td([r.years[i],fmt(x.latest),x.cdf.toFixed(4),...(r.tail!==1?[fmt(r.full[i][r.n-1])]:[]),fmt(x.ult),fmt(x.res),r.M?fmt(Math.round(r.M.se[i])):'—',r.M&&x.res>0?(r.M.se[i]/x.res*100).toFixed(1)+'%':'—',...(p?[fmt(p.cc[i]),...(p.bf?[fmt(p.bf[i])]:[])]:[])])))}
+<h2>${T('Comparison','方法与假设对比')}</h2>${tb([T('Scenario','情景'),T('Total ultimate','最终赔款合计'),T('Reserve','未决准备金'),T('Difference from base','与基准差额')],compare(data.rows,$('mode').value,options(),r).map(x=>td([x.name,fmt(x.ult),fmt(x.res),(x.diff>0?'+':'')+fmt(x.diff)])))}
 <h2>${T('Expected future payments','未来各年预计赔付')}</h2>${tb([T('Calendar year','日历年'),T('Payment','赔付'),...(r.rate?[T('Present value','现值')]:[])],r.flows.map(x=>td([x.year,fmt(x.paid),...(r.rate?[fmt(x.pv)]:[])])))}
 <h2>${T('Paid (blue) and outstanding (orange)','已赔（蓝）与待赔（橙）')}</h2>${r.res.map((x,i)=>`<div class="row">${r.years[i]}<div class="bar"><i style="width:${Math.max(x.latest,0)/max*100}%;background:var(--a)"></i><i style="width:${Math.max(x.res,0)/max*100}%;background:var(--b)"></i></div>${fmt(x.res)}</div>`).join('')}
 <h2>${T('Cumulative paid by development year (dashed = projected)','累计赔付走势（虚线为预测）')}</h2><svg viewBox="-5 -15 610 252" role="img">
@@ -424,10 +464,10 @@ function toggle(e){const key=e.target.dataset?.k;if(!key||!R)return;
     if(used.length===1&&R.years[used[0]]===y){alert(T('At least one factor must stay in each column.','每一列至少要保留一个因子。'));return}
     excluded.add(key)}
   render();$('out').querySelector(`[data-k="${key}"]`)?.focus({preventScroll:true})}
-function load(text){source=text;data=parse(text);excluded=new Set();
+function load(text,example=false){source=text;isExample=example;data=parse(text);excluded=new Set();overrides=new Map();
   if(!data.errors.length){$('mode').value=guessMode(data.rows);detected=true}else detected=false;
   render()}
-function example(text){$('paste').value=text;$('tail').value=1;$('avg').value='volume';$('recent').value=0;$('premiums').value='';$('elr').value='';load(text)}
+function example(text){$('paste').value=text;$('tail').value=1;$('avg').value='volume';$('recent').value=0;$('premiums').value='';$('elr').value='';load(text,true)}
 async function loadFile(file){if(!file)return;const b=await file.arrayBuffer();let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch{t=new TextDecoder('gb18030').decode(b)}$('paste').value=t;$('premiums').value='';load(t)}
 function applyLang(l){setLang(l);$('lang').value=LANG;document.documentElement.lang=LANG==='zh'?'zh-CN':'en';
   document.querySelectorAll('[data-zh]').forEach(e=>{e.dataset.en??=e.textContent;e.textContent=T(e.dataset.en,e.dataset.zh)});
@@ -440,15 +480,28 @@ document.ondragover=e=>e.preventDefault();
 document.ondrop=e=>{e.preventDefault();if(e.dataTransfer.files[0])loadFile(e.dataTransfer.files[0])};
 $('calc').onclick=()=>load($('paste').value);
 $('paste').onpaste=()=>setTimeout(()=>load($('paste').value));
-$('mode').onchange=()=>{detected=false;excluded=new Set();render()};
+$('mode').onchange=()=>{detected=false;excluded=new Set();overrides=new Map();render()};
 for(const id of['tail','rate','premiums','elr'])$(id).oninput=render;
 $('avg').onchange=$('recent').onchange=render;
-$('reset').onclick=()=>{excluded=new Set();render()};
-$('out').onclick=toggle;$('out').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle(e)}};
+$('reset').onclick=()=>{excluded=new Set();overrides=new Map();render()};
+$('out').onchange=e=>{const j=e.target.dataset?.j;if(j===undefined)return;const v=num(e.target.value);
+  if(e.target.value.trim()==='')overrides.delete(+j);else if(v>0)overrides.set(+j,v);render()};
+function summary(){const r=R,line=a=>a.join('\t'),two=v=>Math.round(v*100)/100;
+  return[T('Chain ladder reserve estimate','链梯法准备金估计')+(isExample?T(' (example data)','（示例数据）'):''),
+    line([T('Total reserve','准备金合计'),two(r.total)]),...(r.rate?[line([T('Discounted','折现后'),two(r.pv)])]:[]),
+    ...(r.prem?[...(r.prem.bf?[line(['Bornhuetter-Ferguson',two(r.prem.bfTotal)])]:[]),line(['Cape Cod',two(r.prem.ccTotal)])]:[]),
+    line([T('Confidence','可靠程度'),r.level]),r.mackText,'',
+    line([T('Accident year','事故年'),T('Latest paid','最新累计'),T('Factor to ultimate','累计发展因子'),T('Ultimate','最终赔款'),T('Reserve','未决准备金')]),
+    ...r.res.map((x,i)=>line([r.years[i],two(x.latest),x.cdf.toFixed(4),two(x.ult),two(x.res)])),
+    ...(r.warns.length?['',T('Warnings','警告'),...r.warns]:[])].join('\n')}
+$('copy').onclick=async()=>{if(!R)return;const text=summary(),b=$('copy');
+  try{await navigator.clipboard.writeText(text)}catch{const a=document.createElement('textarea');a.value=text;document.body.append(a);a.select();const ok=document.execCommand('copy');a.remove();if(!ok)return}
+  b.textContent=T('Copied','已复制');setTimeout(()=>b.textContent=T('Copy result','复制结果'),1500)};
+$('out').onclick=toggle;$('out').onkeydown=e=>{if(e.target.dataset?.k&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggle(e)}};
 $('demo').onclick=()=>example(SAMPLE);
 $('big').onclick=()=>example(TAYLOR);
 $('tpl').onclick=()=>save(new Blob(['\uFEFF'+T('accident_year,1,2,3,4,5','事故年,1,2,3,4,5')+'\n']),T('template.csv','模板.csv'));
-$('xl').onclick=async()=>R&&save(new Blob([await workbook(ExcelJS,R,data.rows).xlsx.writeBuffer()]),T('reserve-estimate.xlsx','准备金估计.xlsx'));
+$('xl').onclick=async()=>R&&save(new Blob([await workbook(ExcelJS,R,data.rows,compare(data.rows,$('mode').value,options(),R)).xlsx.writeBuffer()]),T('reserve-estimate.xlsx','准备金估计.xlsx'));
 $('print').onclick=()=>window.print();
 $('lang').onchange=e=>applyLang(e.target.value);
 let saved='en';try{saved=localStorage.getItem('lang')||'en'}catch{}

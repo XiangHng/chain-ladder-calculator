@@ -2,7 +2,7 @@
 const assert=require('assert'),fs=require('fs'),os=require('os'),path=require('path'),X=require('exceljs');
 const src=fs.readFileSync(path.join(__dirname,'index.html'),'utf8').split('<script id="core">')[1].split('</script>')[0];
 const mod={exports:{}};new Function('module',src)(mod);
-const{SAMPLE,TAYLOR,parse,guessMode,analyze,workbook,setLang}=mod.exports;
+const{SAMPLE,TAYLOR,compare,parse,guessMode,analyze,workbook,setLang}=mod.exports;
 const near=(a,b,tol=.01)=>assert(Math.abs(a-b)<=tol,a+' != '+b);
 const total=a=>a.reduce((x,y)=>x+y,0);
 
@@ -29,7 +29,7 @@ bad(rows.filter(x=>!(x[0]===2023&&x[1]===2)),'Missing');bad([...rows,rows[0]],'D
 
 // more accident years than development years
 const trap=parse('Year,1,2,3\n2018,100,150,165\n2019,100,150,165\n2020,100,150,165\n2021,100,150\n2022,100').rows;
-const z=analyze(trap,'cum');near(z.total,15+65);assert.equal(z.res[0].res,0);assert(z.M);
+const z=analyze(trap,'cum');near(z.total,15+65);assert.equal(z.res[0].res,0);assert.equal(z.M,null);
 
 // options
 const simple=analyze(rows,'cum',{avg:'simple',recent:3});near(simple.total,1724);assert.equal(simple.M,null);
@@ -43,6 +43,42 @@ near(p.bfTotal,total(r.res.map(x=>.8*2000*(1-1/x.cdf))));
 near(p.ccElr,total(r.res.map(x=>x.latest))/total(r.res.map(x=>2000/x.cdf)),1e-9);
 assert(analyze(rows,'cum',{premiums:[1]}).premNote);
 
+// input validation
+const H='Year,1,2,3\n',run=(s,o)=>{const p=parse(s);assert.deepEqual(p.errors,[]);return analyze(p.rows,guessMode(p.rows),o)};
+assert.equal(run(H+'2021,100,150,140\n2022,110,170\n2023,120').mode,'cum');
+const incOf=a=>a.map(([y,d,v])=>[y,d,v-(d>1?a.find(x=>x[0]===y&&x[1]===d-1)[2]:0)]);
+assert.equal(guessMode(incOf(parse(TAYLOR).rows)),'inc');
+assert(parse('Year,1,3,4\n2021,100,150,165').errors.length);
+assert.equal(parse('Year,12,24,36\n2021,100,150,165').errors.length,0);
+assert(parse('Year\t1\t2\n2021\t100,5\t150').errors.length);
+assert(parse(H+'2021,0x64,150,165').errors.length);
+assert(run(H+'2021,100,150,165\n2022,110,17000\n2023,120').warns.some(w=>w.includes('Check the latest value')));
+
+// reserving scenarios: accident years separated by ';'
+const tri=(start,s)=>{const r=s.split(';'),n=r[0].split(',').length;return parse('Year,'+Array.from({length:n},(_,j)=>j+1)+'\n'+r.map((x,i)=>`${start+i},${x}`).join('\n')).rows};
+const cl=(rows,o)=>analyze(rows,'cum',o),ult=a=>total(a.res.map(x=>x.ult));
+const t1=tri(2021,'100000,150000,180000,200000,210000;120000,180000,216000,237600;140000,210000,252000;160000,240000;180000');
+const t2=tri(2020,'200000,280000,310000,330000,340000,345000;250000,400000,460000,490000,510000;180000,350000,420000,450000;300000,390000,430000;220000,380000;400000');
+const t3=tri(2021,'100000,150000,180000,200000,210000;110000,165000,198000,220000;120000,180000,216000;130000,195000;1000000');
+const t4=parse('accident_year,1,2,3,4\n2022,100000,150000,180000,200000\n2023,120000,180000,216000,\n2024,140000,210000,,\n2025,0,,,').rows;
+const t5=tri(2016,'100000,140000,170000,190000,205000,215000,222000,227000,231000,234000;110000,154000,187000,209000,225000,236000,243000,248000,252000;120000,168000,204000,228000,245000,257000,265000,271000;130000,182000,221000,247000,265000,278000,287000;140000,196000,238000,266000,285000,299000;150000,210000,255000,285000,306000;160000,224000,272000,304000;170000,238000,289000;180000,252000;190000');
+const t9=tri(2022,'100000,150000,180000,200000;120000,180000,216000;140000,210000;160000');
+const t10=tri(2021,'100000,150000,180000,200000;120000,180000,220000;140000,220000;160000');
+
+near(cl(t1).total,342382,1);near(cl(t1).M.total,6061,1);assert(cl(t1).M.total<total(cl(t1).M.se));
+assert(cl(t2).warns.length);near(cl(t2,{excluded:new Set(['2023:0'])}).total,639906,1);
+const big3=cl(t3);near(big3.total,1225000,1);assert.equal(big3.level,'Low');assert(big3.warns.some(w=>w.includes('2025')));assert.equal(big3.M,null);
+const z4=cl(t4);near(z4.total,94000,1);assert(z4.warns.some(w=>w.includes('2025')));assert(z4.res.every(x=>Number.isFinite(x.ult)));
+const tails=[1,1.01,1.03,1.05].map(tail=>cl(t5,{tail}));
+tails.forEach((r,i)=>{near(total(r.flows.map(x=>x.paid)),r.total,.01);if(i)assert(ult(r)>ult(tails[i-1])&&r.res.every((x,k)=>x.res>tails[i-1].res[k].res))});
+const bf=(rows,premiums,elr)=>cl(rows,{premiums,elr}).prem.bfTotal;
+near(bf(t1,[4e5,45e4,5e5,55e4,6e5],.65),362839,1);near(bf(t9,[3e5,4e5,5e5,6e5],.7),325500,1);near(cl(t9).total,254000,1);
+near(cl(t10).total,269959,1);near(cl(t10,{avg:'simple'}).total,268583,1);near(cl(t10,{avg:'median'}).total,263457,1);
+const t12=cl(t9);assert.equal(t12.M,null);assert(t12.mackText.includes('not available')&&t12.mackText.includes('extrapolated'));
+const own=cl(t10,{overrides:new Map([[2,1.2]])});near(own.f[2],1.2,1e-9);near(own.res[1].res,220000*.2);assert.equal(own.M,null);
+assert(cl(t1,{excluded:new Set(['2021:0','2022:0','2023:0'])}).warns.some(w=>w.includes('single observation')));
+const cmp=compare(t10,'cum',{tail:1.05,premiums:[3e5,4e5,5e5,6e5],elr:.7},cl(t10,{tail:1.05,premiums:[3e5,4e5,5e5,6e5],elr:.7}));
+assert.equal(cmp.length,8);assert.equal(cmp[0].diff,0);near(cmp[2].res,263457,1);
 // Published Mack (1993) results for the Taylor-Ashe triangle
 const big=parse(TAYLOR).rows,m=analyze(big,'cum');
 near(m.total,18680856,2);near(m.M.total,2447095,2);
@@ -54,6 +90,7 @@ assert.equal(analyze(big,'cum',{tail:1.02}).M,null);
     const a=analyze(big,'cum',{rate:.03,tail:1.02,premiums:Array(10).fill(8e6),elr:.7,excluded:new Set(['2016:4'])});
     const w=workbook(X,a,big);assert.equal(w.worksheets.length,7);
     await w.xlsx.writeFile(path.join(os.tmpdir(),`chain-ladder-${lang}.xlsx`));
+    await workbook(X,analyze(t10,'cum',{avg:'median',overrides:new Map([[2,1.2]])}),t10).xlsx.writeFile(path.join(os.tmpdir(),`chain-ladder-median-${lang}.xlsx`));
     await workbook(X,analyze(trap,'cum',{avg:'simple'}),trap).xlsx.writeFile(path.join(os.tmpdir(),`chain-ladder-trap-${lang}.xlsx`));}
   console.log('All tests passed');
 })();

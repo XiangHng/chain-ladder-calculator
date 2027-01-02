@@ -23,8 +23,10 @@ Three columns also work: `accident_year,development_year,paid`.
 
 ## What you get
 
-- Chain ladder: volume-weighted or simple average, all years or the last 3 or 5, optional tail factor
-- Click any development factor to exclude it
+- Chain ladder: volume-weighted, simple average or median, all years or the last 3 or 5, optional tail factor
+- Click a development factor to exclude it, or type your own selected factor
+- A comparison table: each choice against the plain chain ladder
+- Copy the result to the clipboard
 - Triangles with more accident years than development years
 - Mack (1993) standard error
 - Expected payments by calendar year, with optional discounting
@@ -39,7 +41,8 @@ Three columns also work: `accident_year,development_year,paid`.
 - Mack standard error is shown only for the default method (volume-weighted, all factors, tail factor 1) with positive cumulative amounts. In the Excel file it is a fixed value.
 - Discounting assumes payments fall mid-year. Tail payments are placed in one year.
 - Dropping a factor or changing the average in Excel requires editing the formula.
-- No inflation adjustment or claim expenses.
+- No inflation adjustment, large loss separation or claim expenses.
+- A latest value is flagged when it is more than 3 times, or less than a third of, the median of other years. It is never removed.
 - Not a substitute for review by an actuary.
 
 ## Confidence rating
@@ -48,7 +51,7 @@ A rule of thumb, not a statistical measure.
 
 | Rating | Rule |
 |---|---|
-| Low | fewer than 5 accident years, or sensitivity above 25%, or more than 10% negative increments, or reserve not positive, or Mack error above 35% |
+| Low | fewer than 5 accident years, or sensitivity above 25%, or more than 10% negative increments, or reserve not positive, or Mack error above 35%, or an unusual latest value drives more than half of the reserve |
 | Medium | otherwise, fewer than 8 accident years, or any warning, or sensitivity of 10% or more, or Mack error above 15% |
 | High | none of the above |
 
