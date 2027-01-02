@@ -4,7 +4,8 @@ Paste a claims triangle from Excel and get outstanding reserves, in your browser
 
 ## Use it
 
-Open the GitHub Pages site, or download `index.html` and double-click it.
+Open the GitHub Pages site **[Launch Chain Ladder Reserving Calculator](https://xianghng.github.io/chain-ladder-calculator/)**
+, or download `index.html` and double-click it.
 
 1. Paste a triangle, drop in a CSV file, or click an example.
 2. Check the detected data type (cumulative or incremental).
