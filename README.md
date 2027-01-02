@@ -27,6 +27,7 @@ Three columns also work: `accident_year,development_year,paid`.
 - Click a development factor to exclude it, or type your own selected factor
 - A comparison table: each choice against the plain chain ladder
 - Copy the result to the clipboard
+- Your work survives a page refresh (kept in this browser tab only); Start over clears it
 - Triangles with more accident years than development years
 - Mack (1993) standard error
 - Expected payments by calendar year, with optional discounting
